@@ -1,4 +1,4 @@
-name: Build desktop mods
+name: Build mods
 
 on:
   push:
@@ -54,6 +54,17 @@ jobs:
           - platform: macos-x86_64
             runner: macos-latest
             cmake_args: -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+          - platform: ios-arm64
+            runner: macos-latest
+            cross: true
+            cmake_args: >-
+              -DCMAKE_SYSTEM_NAME=iOS
+              -DCMAKE_OSX_ARCHITECTURES=arm64
+              -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0
+          - platform: android-aarch64
+            runner: ubuntu-latest
+            cross: true
+            android_ndk: "29.0.14206865"
           - platform: windows-amd64
             runner: windows-latest
             msvc_arch: amd64
@@ -85,16 +96,27 @@ jobs:
         shell: powershell
         run: choco install ninja --no-progress --yes
 
+      - name: Install Android NDK
+        if: matrix.android_ndk
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ndk;${{ matrix.android_ndk }}
+
       - name: Configure on Unix
         if: runner.os != 'Windows'
         shell: bash
         run: |
           dusklight_dir="$(cd host-sdk && pwd)"
+          args=(${{ matrix.cmake_args }})
+          if [[ -n "${{ matrix.android_ndk }}" ]]; then
+            args+=("-DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/${{ matrix.android_ndk }}/build/cmake/android.toolchain.cmake"
+                   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28)
+          fi
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_TESTING=ON \
+            -DBUILD_TESTING=${{ matrix.cross && 'OFF' || 'ON' }} \
             "-DDUSK_DIR=${dusklight_dir}" \
-            ${{ matrix.cmake_args }}
+            "${args[@]}"
 
       - name: Configure on Windows
         if: runner.os == 'Windows'
@@ -110,6 +132,7 @@ jobs:
         run: cmake --build build --parallel
 
       - name: Test
+        if: ${{ !matrix.cross }}
         run: ctest --test-dir build --output-on-failure
 
       - name: Upload mod package
@@ -119,7 +142,7 @@ jobs:
           path: build/mods/*.dusk
           if-no-files-found: error
   combine:
-    name: Combine desktop packages
+    name: Combine platform packages
     needs: build
     runs-on: ubuntu-latest
     steps:
