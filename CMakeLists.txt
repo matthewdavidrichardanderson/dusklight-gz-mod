@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 project(dusklight_gz_mod LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 23)
 if(PROJECT_IS_TOP_LEVEL)
     set(DUSK_DIR "" CACHE PATH "Path to a Dusklight SDK checkout")
     if(NOT EXISTS "${DUSK_DIR}/sdk/CMakeLists.txt")
