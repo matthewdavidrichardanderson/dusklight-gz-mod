@@ -89,6 +89,7 @@ uint32_t framesSinceLoad = 0xFFFFFFFF;
 HANDLE logFile = INVALID_HANDLE_VALUE;
 PVOID crashHandler = nullptr;
 thread_local bool probingHostBlock = false;
+thread_local bool loggingCrash = false;
 uint8_t* exeBase() { return reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr)); }
 size_t exeImageSize() {
  auto* base = exeBase();
@@ -100,7 +101,9 @@ void writeLog(const char* text) {
  DWORD n = 0; WriteFile(logFile, text, DWORD(std::strlen(text)), &n, nullptr);
 }
 LONG CALLBACK onException(PEXCEPTION_POINTERS info) {
- if (probingHostBlock || info->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) return EXCEPTION_CONTINUE_SEARCH;
+ // IsBadReadPtr below faults on purpose, so faults raised while logging must reach its own handler.
+ if (probingHostBlock || loggingCrash || info->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) return EXCEPTION_CONTINUE_SEARCH;
+ loggingCrash = true;
  char line[256];
  const auto base = reinterpret_cast<uintptr_t>(exeBase());
  std::snprintf(line, sizeof(line), "CRASH rip=%llx rva=%llx addr=%llx framesSinceLoad=%u\n",
@@ -137,6 +140,7 @@ LONG CALLBACK onException(PEXCEPTION_POINTERS info) {
    writeLog(line); ++found;
   }
  }
+ loggingCrash = false;
  return EXCEPTION_CONTINUE_SEARCH;
 }
 #else
