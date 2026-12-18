@@ -205,15 +205,20 @@ void carveOut(uint8_t* hole, uint32_t holeSize) {
  resolvedStatics.swap(out);
 }
 
+// The memory list only describes this version, and builds of the same version can still be laid out differently,
+// so every range has to match as well.
+constexpr const char* kSupportedVersion = "2.0.4.0";
+
 const char* resolveStatics() {
 #ifdef _WIN32
  if (staticsResolved) return staticsFailure;
  staticsResolved = true;
+ if (!svc_host || !svc_host->version || std::strcmp(svc_host->version, kSupportedVersion) != 0)
+  return staticsFailure = "save states only work on Windows Dusklight 2.0.4";
  const uint8_t* lo = exeBase();
  const uint8_t* hi = lo + exeImageSize();
- size_t total = 0, skipped = 0, mismatched = 0;
+ size_t skipped = 0, mismatched = 0, missing = 0;
  for (auto& r : kStaticRanges) {
-  total += r.size;
   void* a = nullptr; HookSymbolFlags flags{};
   if (svc_hook->resolve(mod_ctx, r.anchor, &a, &flags) != MOD_OK || !a) { skipped += r.size; continue; }
   if (r.check) {
@@ -227,15 +232,15 @@ const char* resolveStatics() {
  }
  for (auto& h : kHostContainers) {
   void* a = nullptr; HookSymbolFlags flags{};
-  if (svc_hook->resolve(mod_ctx, h.name, &a, &flags) != MOD_OK || !a) { say("[live-state] host container static %s was not found", h.name); continue; }
+  if (svc_hook->resolve(mod_ctx, h.name, &a, &flags) != MOD_OK || !a) { say("[live-state] host container static %s was not found", h.name); ++missing; continue; }
   carveOut(static_cast<uint8_t*>(a), h.size);
  }
  say("[live-state] statics: %zu of %zu ranges resolved, %zu bytes skipped (%zu with a changed layout)",
      resolvedStatics.size(), sizeof(kStaticRanges) / sizeof(kStaticRanges[0]), skipped, mismatched);
- if (skipped * 10 > total) staticsFailure = "too many game statics could not be found on this Dusklight build";
+ if (skipped || missing) staticsFailure = "save states do not support this build of Dusklight 2.0.4";
  return staticsFailure;
 #else
- return "live state is Windows-only";
+ return "save states only work on Windows Dusklight 2.0.4";
 #endif
 }
 
@@ -585,7 +590,8 @@ void initLiveState() {
  crashHandler = AddVectoredExceptionHandler(1, onException);
 #endif
  resolveAudioLock();
- toggle("live_state", "Tools", "Save States", "L + R + Right to save, R + Right to load.", true);
+ auto& control = toggle("live_state", "Tools", "Save States", "L + R + Right to save, R + Right to load.");
+ if (control.reason.empty()) if (auto* why = resolveStatics()) control.reason = why;
  if (initHostPin() != MOD_OK) notify("[live-state] texture hook unavailable; host blocks are not kept alive");
 }
 
