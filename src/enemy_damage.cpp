@@ -160,7 +160,8 @@ static fopAc_ac_c* invincible_at_check(fopAc_ac_c* i_enemy, dCcU_AtInfo* i_AtInf
             if (i_AtInfo->mpCollider->ChkAtType(AT_TYPE_THROW_OBJ)) {
                 pause_time = 4;
             }
-            dScnPly_c::setPauseTimer(pause_time);
+            // setPauseTimer is not in the published SDK link stubs since 2.0.4.
+            dScnPly_c::nextPauseTimer = pause_time;
         }
     }
 

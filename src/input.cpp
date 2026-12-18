@@ -33,6 +33,7 @@ static ConfigVarHandle reloadModeVar=0;
 static int64_t reloadMode(){int64_t v=0;svc_config->get_int(mod_ctx,reloadModeVar,&v);return v==1?1:0;}
 static void reloadCommand(){if(reloadMode())reloadPractice();else reloadArea();}
 static uint16_t previous=0, lastSimulationButtons=0;
+static bool stateArmed=true;
 static bool stored=false, paused=false, stepRequested=false;
 static bool timerOwned=false;
 static s8 savedPauseTimer=0;
@@ -169,6 +170,12 @@ void inputTick() {
  if(auto* p=mDoCPd_c::getGamePad(0))buttons=static_cast<uint16_t>(p->getButton());
  bool visible=false;svc_ui->is_any_document_visible(mod_ctx,&visible);
  if(!playable()||!on("frame_advance")){paused=false;stepRequested=false;advance.reset(buttons);}
+ uint16_t stateSaveMask=0,stateLoadMask=0;
+ for(const auto& c:combos){
+  if(std::string_view(c.id)=="combo_state_save")stateSaveMask=binding(c.config);
+  else if(std::string_view(c.id)=="combo_state_load")stateLoadMask=binding(c.config);
+ }
+ if(comboReleased(buttons,stateSaveMask,stateLoadMask))stateArmed=true;
  uint16_t consumed=0;
  const bool wasPaused=paused;
  const bool wasMenu=gzMenuOpen();visible=visible||wasMenu;
@@ -186,7 +193,10 @@ void inputTick() {
    else if(!playable()||!on(c.enabled))continue;
   }
   if(visible&&std::string_view(c.id)!="combo_menu")continue;
+  const bool stateCombo=std::string_view(c.id)=="combo_state_save"||std::string_view(c.id)=="combo_state_load";
+  if(stateCombo&&!stateArmed){consumed|=mask;break;}
   if(c.held||comboTriggered(buttons,previous,mask)) {
+   if(stateCombo)stateArmed=false;
    if(std::string_view(c.id)=="combo_menu"&&!wasMenu)openedMenuThisFrame=true;
    c.fn();
   }
@@ -194,7 +204,7 @@ void inputTick() {
  }
  if(wasMenu&&!consumed)gzMenuInput(buttons);
  // Upstream opens the menu after its normal gameplay controller read. Keep
- // the opening chord available to the game on that one frame; suppress all
+ // the opening combo available to the game on that one frame; suppress all
  // input on later frames while the menu is open.
  if((wasMenu||gzMenuOpen())&&!openedMenuThisFrame)consumed=0xffff;
  if(openedMenuThisFrame)consumed=0;

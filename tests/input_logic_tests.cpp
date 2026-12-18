@@ -9,6 +9,11 @@ int main(){
  check(!comboMatches(0x164,0x64),"An extra button must not trigger an overlapping combo");
  check(!comboMatches(0,0),"Zero disables a binding");
  check(comboTriggered(0x64,0x60,0x64),"Adding final button completes a combo");
+ check(!comboReleased(0x62,0x62,0x22),"Both state combos stay disarmed while Right is held");
+ check(!comboReleased(0x22,0x62,0x22),"Letting go of L alone must not re-arm the load combo");
+ check(comboReleased(0x20,0x62,0x22),"Releasing Right with R still held re-arms for repeated loads");
+ check(comboReleased(0x00,0x62,0x22),"Releasing everything re-arms");
+ check(!comboReleased(0x60,0x60,0x20),"A binding made only of modifiers re-arms on full release");
  check(comboTriggered(0x64,0,0x64),"Released and pressed combo can retrigger");
  check(reloadReservesMenu(0x1060,0x1160),"L+R+Start must reserve reload before A is pressed");
  check(reloadReservesMenu(0x1160,0x1160),"Full reload must suppress the host menu");
@@ -29,7 +34,7 @@ int main(){
  f.reset();
  check(f.update(0x320,0x120),"Complete advance binding permits extra gameplay buttons");
  f.reset(0x21);
- check(!f.update(0x21,0x20),"Pausing must not immediately advance from the pause chord");
- check(!f.update(0x20,0),"Disabled frame-advance chord never advances");
+ check(!f.update(0x21,0x20),"Pausing must not immediately advance from the pause combo");
+ check(!f.update(0x20,0),"Disabled frame-advance combo never advances");
  std::cout<<"Input transition and 30-frame repeat checks passed\n";
 }
