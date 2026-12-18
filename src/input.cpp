@@ -15,6 +15,9 @@ namespace Rml {class Event;}
 #include <vector>
 #include <optional>
 
+#ifdef GZ_LIVE_STATE
+namespace gz {void liveStateSave();void liveStateLoad();}
+#endif
 namespace gz {bool comboCaptureActive();void loadGorgePractice();bool gorgePracticeEnabled();void checkerTick();void reloadArea();void reloadPractice();void toggleTimer();void resetTimer();bool gzMenuOpen();void gzMenuInput(uint16_t);
 DEFINE_HOOK(&dScnPly_c::calcPauseTimer, PauseTimer);
 DEFINE_HOOK(&mDoCPd_c::read, PadRead);
@@ -30,6 +33,7 @@ static ConfigVarHandle reloadModeVar=0;
 static int64_t reloadMode(){int64_t v=0;svc_config->get_int(mod_ctx,reloadModeVar,&v);return v==1?1:0;}
 static void reloadCommand(){if(reloadMode())reloadPractice();else reloadArea();}
 static uint16_t previous=0, lastSimulationButtons=0;
+static bool stateArmed=true;
 static bool stored=false, paused=false, stepRequested=false;
 static bool timerOwned=false;
 static s8 savedPauseTimer=0;
@@ -114,6 +118,10 @@ ModResult initInput() {
   {"combo_menu","Open menu",0x64,0,[]{openMenu();}},
   {"combo_store","Store position",0x28,0,storePosition,false,"teleport"},
   {"combo_load","Restore position",0x24,0,loadPosition,false,"teleport"},
+#ifdef GZ_LIVE_STATE
+  {"combo_state_save","Save state",0x62,0,liveStateSave,false,"live_state"},
+  {"combo_state_load","Load state",0x22,0,liveStateLoad,false,"live_state"},
+#endif
   {"combo_moon","Moon jump",0x120,0,[]{if(playable())daPy_getPlayerActorClass()->speed.y=56;},true,"moon_jump"},
   {"combo_gorge","Gorge void practice",0x50,0,loadGorgePractice,false,"gorge_void"},
   {"combo_reload","Reload area / practice",0x1160,0,reloadCommand,false,"area_reload"},
@@ -162,6 +170,12 @@ void inputTick() {
  if(auto* p=mDoCPd_c::getGamePad(0))buttons=static_cast<uint16_t>(p->getButton());
  bool visible=false;svc_ui->is_any_document_visible(mod_ctx,&visible);
  if(!playable()||!on("frame_advance")){paused=false;stepRequested=false;advance.reset(buttons);}
+ uint16_t stateSaveMask=0,stateLoadMask=0;
+ for(const auto& c:combos){
+  if(std::string_view(c.id)=="combo_state_save")stateSaveMask=binding(c.config);
+  else if(std::string_view(c.id)=="combo_state_load")stateLoadMask=binding(c.config);
+ }
+ if(comboReleased(buttons,stateSaveMask,stateLoadMask))stateArmed=true;
  uint16_t consumed=0;
  const bool wasPaused=paused;
  const bool wasMenu=gzMenuOpen();visible=visible||wasMenu;
@@ -179,7 +193,10 @@ void inputTick() {
    else if(!playable()||!on(c.enabled))continue;
   }
   if(visible&&std::string_view(c.id)!="combo_menu")continue;
+  const bool stateCombo=std::string_view(c.id)=="combo_state_save"||std::string_view(c.id)=="combo_state_load";
+  if(stateCombo&&!stateArmed){consumed|=mask;break;}
   if(c.held||comboTriggered(buttons,previous,mask)) {
+   if(stateCombo)stateArmed=false;
    if(std::string_view(c.id)=="combo_menu"&&!wasMenu)openedMenuThisFrame=true;
    c.fn();
   }
@@ -187,7 +204,7 @@ void inputTick() {
  }
  if(wasMenu&&!consumed)gzMenuInput(buttons);
  // Upstream opens the menu after its normal gameplay controller read. Keep
- // the opening chord available to the game on that one frame; suppress all
+ // the opening combo available to the game on that one frame; suppress all
  // input on later frames while the menu is open.
  if((wasMenu||gzMenuOpen())&&!openedMenuThisFrame)consumed=0xffff;
  if(openedMenuThisFrame)consumed=0;

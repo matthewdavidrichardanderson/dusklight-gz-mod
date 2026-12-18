@@ -72,6 +72,11 @@ add_mod(dusklight_gz FEATURES game webgpu
 if(MSVC)
  target_link_options(dusklight_gz PRIVATE "/PDBALTPATH:dusklight_gz.pdb")
 endif()
+# The snapshot table and crash diagnostics use the Windows x64 executable layout.
+if(WIN32 AND MSVC AND CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+ target_sources(dusklight_gz PRIVATE src/live_state.cpp src/host_pin.cpp)
+ target_compile_definitions(dusklight_gz PRIVATE GZ_LIVE_STATE)
+endif()
 set_source_files_properties(src/link_movement.cpp src/input.cpp src/clawshot.cpp src/interpolation.cpp src/speedrun_guard.cpp PROPERTIES INCLUDE_DIRECTORIES "${DUSK_DIR}/src")
 if(PROJECT_IS_TOP_LEVEL)
  include(CTest)
